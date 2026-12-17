@@ -67,3 +67,33 @@ def test_multiclass_classification_with_arbitrary_labels():
     assert (m.predict(xb) == yb).mean() > 0.94
     assert m.predict_proba(xb).shape == (len(xb), 10) and m.n_trees == 400
     assert set(m.predict(xb)) <= set("abcdefghij")
+
+
+def test_early_stopping_keeps_the_best_round():
+    m = GBDTRegressor(n_estimators=2000, learning_rate=0.5, early_stopping_rounds=10).fit(XA, YA, eval_set=(XB, YB))
+    assert len(m.trees_) < 2000
+    assert m.best_iteration_ == int(np.argmin(m.val_loss_)) + 1 == len(m.trees_) - 10
+    np.testing.assert_allclose(m.predict(XB), m.predict(XB, n_rounds=m.best_iteration_))
+    assert 0.5 * np.mean((m.predict(XB) - YB) ** 2) == pytest.approx(min(m.val_loss_))
+
+
+def test_staged_predictions_end_at_the_final_prediction():
+    m = GBDTRegressor(n_estimators=15).fit(XA, YA)
+    stages = list(m.staged_raw(XB))
+    assert len(stages) == 15
+    np.testing.assert_allclose(stages[-1][:, 0], m.predict(XB))
+    np.testing.assert_allclose(stages[4][:, 0], m.predict(XB, n_rounds=5))
+
+
+def test_same_seed_same_model_and_subsampling_changes_it():
+    a = GBDTRegressor(n_estimators=10, subsample=0.5, colsample=0.5, seed=3).fit(XA, YA).predict(XB)
+    b = GBDTRegressor(n_estimators=10, subsample=0.5, colsample=0.5, seed=3).fit(XA, YA).predict(XB)
+    c = GBDTRegressor(n_estimators=10, subsample=0.5, colsample=0.5, seed=4).fit(XA, YA).predict(XB)
+    assert np.array_equal(a, b) and not np.array_equal(a, c)
+
+
+def test_feature_importance_finds_the_informative_features():
+    m = GBDTRegressor(n_estimators=50).fit(XA, YA)        # Friedman 1 uses features 0-4 only
+    imp = m.feature_importances()
+    assert imp.sum() == pytest.approx(1.0) and imp[:5].sum() > 0.97
+    assert m.feature_importances("split").sum() == pytest.approx(1.0)

@@ -81,3 +81,39 @@ def fig_sweeps():
     axes[0, 0].legend(loc="upper right")
     axes[0, 0].text(0.02, 1.04, "noise in the data: the best possible", fontsize=8, color=INK, transform=axes[0, 0].get_yaxis_transform())
     save(fig, "fig3_settings.png")
+
+
+def fig_shrinkage():
+    d = R["shrinkage"]
+    fig, ax = plt.subplots(figsize=(8, 4.3))
+    for (lr, v), color in zip(d.items(), (AQUA, BLUE, YELLOW, ORANGE)):
+        y = v["val_rmse"]
+        ax.plot(np.arange(1, len(y) + 1), y, color=color, lw=2, label=f"learning rate {lr} (best at round {v['best_round']})")
+        ax.scatter([v["best_round"]], [y[v["best_round"] - 1]], color=color, s=40, edgecolor="white", zorder=3)
+    ax.set_xscale("log")
+    ax.set_ylim(1.0, 2.2)
+    ax.set_xlabel("boosting rounds")
+    ax.set_ylabel("RMSE on held-out data")
+    ax.set_title("Smaller steps need more trees and end lower")
+    ax.legend(loc="upper right")
+    save(fig, "fig4_shrinkage.png")
+
+
+def fig_growth_missing():
+    fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.2))
+    g = R["growth"]
+    x = [str(r["leaves"]) for r in g]
+    axes[0].plot(x, [r["depth"]["test"] for r in g], color=ORANGE, lw=2, marker="o", ms=5, mec="white", label="level by level")
+    axes[0].plot(x, [r["leaf"]["test"] for r in g], color=BLUE, lw=2, marker="o", ms=5, mec="white", label="best leaf first")
+    axes[0].set_xlabel("leaves per tree")
+    axes[0].set_ylabel("RMSE on held-out data")
+    axes[0].set_title("Two ways to grow a tree")
+    axes[0].legend(loc="upper right")
+    m = [r for r in R["missing"] if r["pattern"] == "large values only"]
+    x = [f"{100 * r['share']:.0f}%" for r in m]
+    axes[1].plot(x, [r["mean_imputation"] for r in m], color=ORANGE, lw=2, marker="o", ms=5, mec="white", label="fill in the column mean")
+    axes[1].plot(x, [r["native"] for r in m], color=BLUE, lw=2, marker="o", ms=5, mec="white", label="let the tree route missing values")
+    axes[1].set_xlabel("share of values missing (the largest in each column)")
+    axes[1].set_title("Missing values that carry information")
+    axes[1].legend(loc="upper left")
+    save(fig, "fig5_growth_and_missing.png")

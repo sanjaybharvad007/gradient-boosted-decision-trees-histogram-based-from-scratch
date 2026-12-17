@@ -93,3 +93,26 @@ class Tree:
     @property
     def max_depth(self):
         return int(self.depth.max())
+
+    def apply(self, binned) -> np.ndarray:
+        """Index of the leaf each row ends in."""
+        node = np.zeros(len(binned), dtype=np.int64)
+        active = np.nonzero(self.feature[node] >= 0)[0]
+        while len(active):
+            cur = node[active]
+            b = binned[active, self.feature[cur]]
+            go_left = np.where(b == MISSING, self.missing_left[cur], b <= self.bin[cur])
+            node[active] = np.where(go_left, self.left[cur], self.right[cur])
+            active = active[self.feature[node[active]] >= 0]
+        return node
+
+    def predict(self, binned) -> np.ndarray:
+        return self.value[self.apply(binned)]
+
+
+def grow(binned, grad, hess, params: TreeParams, rows=None, allowed=None, constant_hessian=False) -> Tree:
+    """Fit one tree. `rows` restricts it to a subsample; `allowed` to a subset of features."""
+    tree = Tree()
+    lam = params.reg_lambda
+    rows = np.arange(len(binned)) if rows is None else rows
+    hist = histogram.build(binned, rows, grad, hess, constant_hessian)

@@ -172,3 +172,46 @@ Friedman problem, 6,000 training rows, noise standard deviation 1.0 (so no model
 - **Most settings have a wide flat region.** The L2 penalty does nothing between 0 and 10; the smallest leaf nothing between 1 and 100.
 - **Using half the rows per tree costs nothing** in accuracy, and each tree is built faster.
 - **Dropping features hurts here** because this target needs all five real features, two of them jointly. On data with many redundant features the result would differ.
+
+### 4.4 Learning rate and early stopping
+
+![Shrinkage](results/figures/fig4_shrinkage.png)
+
+Up to 600 rounds, validation RMSE:
+
+| Learning rate | Best round | RMSE there | RMSE at round 600 |
+|---:|---:|---:|---:|
+| 0.02 | 598 | 1.146 | 1.146 |
+| 0.1 | 142 | 1.159 | 1.172 |
+| 0.5 | 16 | 1.429 | 1.515 |
+| 1.0 | 10 | 1.674 | 1.948 |
+
+Large steps overfit within a few rounds and never recover. This is why the usual recipe is a small rate, many rounds and early stopping on a validation set.
+
+### 4.5 Growth policy and missing values
+
+![Growth and missing values](results/figures/fig5_growth_and_missing.png)
+
+**Growth.** With the same number of leaves:
+
+| Leaves | Leaf-wise | Level-wise | Mean depth, leaf-wise | Level-wise |
+|---:|---:|---:|---:|---:|
+| 4 | 1.428 | 1.599 | 2.9 | 2.0 |
+| 8 | 1.174 | 1.295 | 4.9 | 3.1 |
+| 16 | 1.149 | 1.178 | 7.3 | 4.6 |
+| 32 | 1.156 | 1.154 | 9.8 | 6.2 |
+| 64 | 1.179 | 1.168 | 13.5 | 8.5 |
+
+Leaf-wise growth spends a small leaf budget where it lowers the loss most. With a large budget it builds deep, narrow branches and overfits slightly more.
+
+**Missing values.**
+
+| Which values are missing | Share | Tree routes them | Column mean filled in |
+|---|---:|---:|---:|
+| At random | 10% | 2.066 | 2.080 |
+| At random | 30% | 3.071 | 3.074 |
+| The largest in each column | 10% | 1.176 | 1.330 |
+| The largest in each column | 30% | 1.610 | 1.660 |
+| The largest in each column | 50% | 2.231 | 2.240 |
+
+When values vanish at random there is nothing to learn from the fact, and both approaches lose the same information. When the largest values vanish, "missing" means "large", and the tree can send those samples the right way; filling in the mean tells the model they are average.

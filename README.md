@@ -64,3 +64,36 @@ The model is a sum of trees. Each new tree is fitted to make the current predict
 | Regression | squared error | `prediction − y` | 1 |
 | Two classes | log loss on a log-odds score | `p − y` | `p (1 − p)` |
 | `K` classes | cross-entropy, one score per class | `p_k − [y = k]` | `p_k (1 − p_k)` |
+
+### 2.2 One tree
+
+For a leaf whose samples have gradient sum `G` and hessian sum `H`, the best constant to add is the Newton step
+
+    value = −G / (H + λ)
+
+and adding it lowers the loss by `G² / (2 (H + λ))`. So a split is worth
+
+    gain = ½ [ G_L² / (H_L + λ) + G_R² / (H_R + λ) − G² / (H + λ) ]
+
+`λ` is an L2 penalty that shrinks leaf values.
+
+### 2.3 Histograms
+
+Before training, each feature is cut into at most 255 intervals at its quantiles and stored as one byte per value. A node's *histogram* is, for every feature and every bin, the sum of `g`, the sum of `h` and the number of samples. Then:
+
+- **Finding the best split** is a cumulative sum along each feature's bins followed by the gain formula: 255 candidates per feature, evaluated for all features at once with array arithmetic.
+- **Building the histogram** is one call to `np.bincount` over the node's samples.
+- **Subtraction**: a parent's histogram is the sum of its children's. Build the smaller child's and subtract to get the larger one's, so each level of the tree touches at most half the data.
+
+### 2.4 Missing values
+
+Missing values get their own bin. Each candidate split is scored twice, once with the missing samples sent left and once right, and the better direction is stored in the node. If missingness is informative, the tree can use it.
+
+### 2.5 Growing the tree
+
+- **Leaf-wise** (the default, as in LightGBM): keep all current leaves in a priority queue and always split the one with the largest gain, until the leaf limit.
+- **Level-wise**: split all leaves at one depth before going deeper.
+
+More detail, with derivations: [`docs/ALGORITHM.md`](docs/ALGORITHM.md) and [`docs/DESIGN.md`](docs/DESIGN.md).
+
+---

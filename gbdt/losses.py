@@ -15,3 +15,17 @@ def softmax(z):
 
 class SquaredError:
     n_outputs, constant_hessian = 1, True
+
+    def init(self, y):
+        return np.array([y.mean()])
+
+    def loss(self, y, raw):
+        return float(0.5 * np.mean((raw[:, 0] - y) ** 2))
+
+    def gradients(self, y, raw):
+        return (raw[:, 0] - y)[:, None], np.ones((len(y), 1))
+
+
+class Logistic:
+    """Binary cross-entropy on a log-odds score; y is 0 or 1."""
+    n_outputs, constant_hessian = 1, False

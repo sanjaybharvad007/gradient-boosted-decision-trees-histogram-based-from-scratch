@@ -29,3 +29,20 @@ class SquaredError:
 class Logistic:
     """Binary cross-entropy on a log-odds score; y is 0 or 1."""
     n_outputs, constant_hessian = 1, False
+
+    def init(self, y):
+        p = np.clip(y.mean(), 1e-6, 1 - 1e-6)
+        return np.array([np.log(p / (1 - p))])
+
+    def loss(self, y, raw):
+        z = raw[:, 0]
+        return float(np.mean(np.logaddexp(0.0, z) - y * z))
+
+    def gradients(self, y, raw):
+        p = sigmoid(raw[:, 0])
+        return (p - y)[:, None], (p * (1 - p))[:, None]
+
+
+class Softmax:
+    """Multiclass cross-entropy; one score, and one tree per round, for each class."""
+    constant_hessian = False

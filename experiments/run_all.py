@@ -77,3 +77,48 @@ def accuracy(seeds):
         out.append({"dataset": name, "kind": kind, "metric": "RMSE" if kind == "regression" else "error rate",
                     "models": {m: {"score": float(np.mean([v[0] for v in vals])), "sd": float(np.std([v[0] for v in vals])), "seconds": float(np.mean([v[1] for v in vals]))} for m, vals in acc.items()}})
     return out
+
+
+def speed(sizes):
+    out = []
+    for n in sizes:
+        X, y = friedman(n, seed=1)
+        row = {"rows": n}
+        for m, model in models("regression", 0).items():
+            if m in ("random forest", "single tree") or (m == "scikit-learn exact boosting" and n > 50_000):
+                continue
+            t0 = time.perf_counter()
+            model.fit(X, y)
+            row[m] = time.perf_counter() - t0
+        t0 = time.perf_counter()
+        GBDTRegressor(n_estimators=ROUNDS, subtract=False).fit(X, y)
+        row["this project, no histogram subtraction"] = time.perf_counter() - t0
+        out.append(row)
+    return out
+
+
+def sweep(n, seeds):
+    """One setting at a time, on the Friedman problem."""
+    grid = {
+        "max_bins": [4, 8, 16, 32, 64, 128, 255],
+        "max_leaves": [2, 4, 8, 16, 31, 63, 127],
+        "learning_rate": [0.01, 0.03, 0.1, 0.3, 1.0],
+        "reg_lambda": [0.0, 1.0, 10.0, 100.0, 1000.0],
+        "min_samples_leaf": [1, 5, 20, 100, 500],
+        "subsample": [0.1, 0.25, 0.5, 0.75, 1.0],
+        "colsample": [0.2, 0.4, 0.6, 0.8, 1.0],
+    }
+    out = []
+    for name, values in grid.items():
+        for v in values:
+            test, train, secs = [], [], []
+            for seed in range(seeds):
+                X, y = friedman(n, seed)
+                xa, xb, ya, yb = train_test_split(X, y, test_size=0.25, random_state=seed)
+                t0 = time.perf_counter()
+                m = GBDTRegressor(n_estimators=ROUNDS, seed=seed, **{name: v}).fit(xa, ya)
+                secs.append(time.perf_counter() - t0)
+                test.append(score("regression", m, xb, yb))
+                train.append(score("regression", m, xa, ya))
+            out.append({"setting": name, "value": v, "test": float(np.mean(test)), "train": float(np.mean(train)), "seconds": float(np.mean(secs))})
+    return out

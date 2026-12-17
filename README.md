@@ -97,3 +97,39 @@ Missing values get their own bin. Each candidate split is scored twice, once wit
 More detail, with derivations: [`docs/ALGORITHM.md`](docs/ALGORITHM.md) and [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ---
+
+## 3. Using it
+
+```python
+from gbdt import GBDTClassifier, GBDTRegressor
+
+model = GBDTRegressor(n_estimators=500, learning_rate=0.05, max_leaves=31, early_stopping_rounds=20)
+model.fit(X_train, y_train, eval_set=(X_val, y_val))
+prediction = model.predict(X_test)                # uses the best round found on the validation set
+importance = model.feature_importances()          # share of total gain per feature
+
+classifier = GBDTClassifier().fit(X_train, labels)   # two classes or many; any label type
+probabilities = classifier.predict_proba(X_test)
+```
+
+Missing values (`NaN`) are accepted in training and prediction. Settings: `n_estimators`, `learning_rate`, `max_leaves`, `max_depth`, `min_samples_leaf`, `min_child_weight`, `reg_lambda`, `min_gain`, `max_bins`, `subsample`, `colsample`, `growth`, `early_stopping_rounds`. A runnable example: [`examples/quickstart.py`](examples/quickstart.py).
+
+---
+
+## 4. Results
+
+Full tables: [`results/tables.md`](results/tables.md). All models use 100 rounds and their library defaults unless stated; this project's defaults (31 leaves, learning rate 0.1, at least 20 samples per leaf, 255 bins) are the same as scikit-learn's histogram boosting.
+
+### 4.1 Accuracy
+
+The figure at the top. Mean over five random 75/25 splits; standard deviation in brackets.
+
+| Dataset | Metric | This project | scikit-learn histogram | scikit-learn exact | Random forest | Single tree |
+|---|---|---:|---:|---:|---:|---:|
+| Diabetes, 442 rows | RMSE | 60.7 (1.5) | 61.1 (1.3) | 60.5 (1.8) | **59.7** (2.2) | 72.1 |
+| Friedman, 20,000 rows | RMSE | **1.119** (0.008) | 1.123 (0.007) | 1.272 | 1.408 | 1.959 |
+| Breast cancer, 569 rows | error | 4.3% (0.5) | **3.9%** (1.3) | 5.0% | 5.5% | 6.9% |
+| Digits, 10 classes, 1,797 rows | error | 3.7% (1.4) | 3.6% (0.9) | 4.7% | **2.8%** (0.8) | 16.1% |
+| Synthetic classes, 20,000 rows | error | **7.5%** (0.3) | 7.6% (0.1) | 10.2% | 7.7% | 13.6% |
+
+The two histogram implementations are not expected to agree exactly: they bin slightly differently and break ties differently. They agree to within the noise of the splits.

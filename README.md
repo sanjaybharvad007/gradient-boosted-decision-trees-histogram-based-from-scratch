@@ -133,3 +133,42 @@ The figure at the top. Mean over five random 75/25 splits; standard deviation in
 | Synthetic classes, 20,000 rows | error | **7.5%** (0.3) | 7.6% (0.1) | 10.2% | 7.7% | 13.6% |
 
 The two histogram implementations are not expected to agree exactly: they bin slightly differently and break ties differently. They agree to within the noise of the splits.
+
+### 4.2 Speed
+
+![Training time](results/figures/fig2_speed.png)
+
+Seconds to fit 100 trees, 10 features:
+
+| Rows | This project | Without subtraction | scikit-learn histogram | scikit-learn exact | Ratio to scikit-learn histogram |
+|---:|---:|---:|---:|---:|---:|
+| 1,000 | 0.32 | 0.37 | 0.13 | 0.18 | 2.4 |
+| 10,000 | 0.63 | 0.91 | 0.19 | 2.22 | 3.3 |
+| 30,000 | 1.11 | 1.75 | 0.27 | 7.50 | 4.1 |
+| 100,000 | 3.48 | 5.54 | 0.58 | – | 6.0 |
+| 300,000 | 9.37 | 21.25 | 1.34 | – | 7.0 |
+
+- **Why it is this close**: almost all the time is inside `np.bincount` and cumulative sums, which are compiled. Python only runs once per node.
+- **Why it is not closer**: scikit-learn's version is Cython with OpenMP and used both cores; this is single-threaded, and `bincount` reads each gradient once per feature where a hand-written loop reads it once.
+- **Many classes are the weak spot**: ten classes means ten trees per round, and digits took 6.4 s against 1.3 s.
+- **Exact boosting sorts every feature at every node**, so its time grows faster; it is slower than this project from 3,000 rows up.
+
+### 4.3 One setting at a time
+
+![Settings](results/figures/fig3_settings.png)
+
+Friedman problem, 6,000 training rows, noise standard deviation 1.0 (so no model can go below RMSE 1.0). The grey line is the error on the training data; the gap between the lines is overfitting.
+
+| Setting | Too small | Default | Too large |
+|---|---|---|---|
+| Bins per feature | 4 → 2.04 | 255 → 1.153 | (32 → 1.166) |
+| Leaves per tree | 2 → 2.21 | 31 → 1.153 (16 → 1.149) | 127 → 1.219 |
+| Learning rate, 100 rounds | 0.01 → 2.79 | 0.1 → 1.153 | 1.0 → 1.97 |
+| L2 penalty | 0 → 1.155 | 1 → 1.153 | 1,000 → 1.64 |
+| Smallest leaf | 1 → 1.149 | 20 → 1.153 | 500 → 1.32 |
+| Share of rows per tree | 0.1 → 1.25 | 1.0 → 1.153 | (0.5 → 1.154) |
+| Share of features per tree | 0.2 → 1.96 | 1.0 → 1.153 | (0.8 → 1.136) |
+
+- **Most settings have a wide flat region.** The L2 penalty does nothing between 0 and 10; the smallest leaf nothing between 1 and 100.
+- **Using half the rows per tree costs nothing** in accuracy, and each tree is built faster.
+- **Dropping features hurts here** because this target needs all five real features, two of them jointly. On data with many redundant features the result would differ.

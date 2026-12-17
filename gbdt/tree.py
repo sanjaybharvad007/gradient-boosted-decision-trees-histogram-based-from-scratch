@@ -68,3 +68,28 @@ def find_split(hist, params: TreeParams, allowed=None):
 
 class Tree:
     """Stored as parallel arrays; node 0 is the root."""
+
+    def __init__(self):
+        self.feature, self.bin, self.missing_left, self.left, self.right = [], [], [], [], []
+        self.value, self.gain, self.count, self.depth = [], [], [], []
+
+    def _add(self, value, count, depth):
+        for arr, v in ((self.feature, -1), (self.bin, 0), (self.missing_left, False), (self.left, -1), (self.right, -1),
+                       (self.value, value), (self.gain, 0.0), (self.count, count), (self.depth, depth)):
+            arr.append(v)
+        return len(self.value) - 1
+
+    def freeze(self):
+        for name in ("feature", "bin", "left", "right", "count", "depth"):
+            setattr(self, name, np.array(getattr(self, name), dtype=np.int64))
+        self.missing_left = np.array(self.missing_left, dtype=bool)
+        self.value, self.gain = np.array(self.value), np.array(self.gain)
+        return self
+
+    @property
+    def n_leaves(self):
+        return int((self.feature < 0).sum())
+
+    @property
+    def max_depth(self):
+        return int(self.depth.max())

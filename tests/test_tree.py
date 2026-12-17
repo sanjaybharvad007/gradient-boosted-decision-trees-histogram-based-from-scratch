@@ -118,3 +118,31 @@ def test_growth_limits_are_respected():
     assert grow(b, g, h, TreeParams(min_gain=1e9)).n_leaves == 1
     t = grow(b, g, h, TreeParams(max_leaves=200, min_samples_leaf=100))
     assert t.count[t.feature < 0].min() >= 100
+
+
+def test_leaf_wise_growth_reaches_a_lower_loss_than_depth_wise_with_the_same_leaves():
+    X = RNG.normal(size=(4000, 5))
+    y = np.sin(3 * X[:, 0]) * (X[:, 0] > 0) + 0.1 * X[:, 1]
+    b = BinMapper().fit_transform(X)
+    loss = {}
+    for growth in ("leaf", "depth"):
+        t = grow(b, -y, np.ones(4000), TreeParams(max_leaves=12, min_samples_leaf=5, growth=growth, reg_lambda=0.0))
+        loss[growth] = np.mean((t.predict(b) - y) ** 2)
+        assert t.n_leaves == 12
+    assert loss["leaf"] <= loss["depth"] + 1e-12
+
+
+def test_subtraction_gives_the_same_tree():
+    b, g, h = data(n=3000, missing=0.05)
+    a = grow(b, g, h, TreeParams(max_leaves=20, subtract=True))
+    c = grow(b, g, h, TreeParams(max_leaves=20, subtract=False))
+    # equal-gain splits (thresholds separated only by empty bins) may be chosen differently; the partition is the same
+    np.testing.assert_allclose(a.predict(b), c.predict(b), atol=1e-9)
+    assert a.n_leaves == c.n_leaves == 20
+
+
+def test_rows_restrict_the_fit_but_not_prediction():
+    b, g, h = data(n=1000)
+    rows = np.arange(0, 1000, 2)
+    t = grow(b, g, h, TreeParams(max_leaves=4), rows)
+    assert t.count[0] == 500 and t.predict(b).shape == (1000,)

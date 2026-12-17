@@ -247,3 +247,43 @@ The target depends on `x0` to `x4`; `x5` to `x9` are noise. Gain gives the noise
 - **Timings are from two shared CPU cores** and vary by about 10% between runs.
 
 ---
+
+## 7. Reproducing
+
+Requirements: Python 3.10 or later, NumPy, scikit-learn (datasets and the models compared against), Matplotlib, pytest.
+
+```bash
+pip install -r requirements.txt
+python3 -m pytest -q               # 39 tests, about 7 seconds
+python3 experiments/run_all.py     # about 6 minutes
+python3 scripts/report.py
+python3 examples/quickstart.py
+```
+
+`--quick` runs a reduced version in about 10 seconds. Accuracy numbers are seeded and reproduce exactly; timings depend on the machine.
+
+---
+
+## 8. Repository layout
+
+```
+gbdt/
+  binning.py     features to bins; thresholds back to real values
+  histogram.py   gradient histograms with np.bincount
+  tree.py        split search, leaf-wise and level-wise growth, prediction
+  losses.py      squared error, logistic, softmax
+  booster.py     the boosting loop, early stopping, importances; regressor and classifier
+experiments/
+  run_all.py     seven experiments
+scripts/
+  report.py      figures and tables
+examples/        a short program
+tests/           39 tests
+results/         measurements, tables, figures
+docs/
+  ALGORITHM.md       the derivations
+  DESIGN.md          implementation notes
+  EXPERIMENT_LOG.md  what was tried, in order
+```
+
+---

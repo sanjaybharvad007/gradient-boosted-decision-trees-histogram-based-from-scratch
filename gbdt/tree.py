@@ -116,3 +116,10 @@ def grow(binned, grad, hess, params: TreeParams, rows=None, allowed=None, consta
     lam = params.reg_lambda
     rows = np.arange(len(binned)) if rows is None else rows
     hist = histogram.build(binned, rows, grad, hess, constant_hessian)
+
+    def leaf_value(h):
+        g_sum = h.grad[0].sum()
+        return -g_sum / (h.hess[0].sum() + lam)
+
+    root = tree._add(leaf_value(hist), len(rows), 0)
+    queue, order = [], 0            # entries: (priority, tie-break, node, rows, histogram, split)

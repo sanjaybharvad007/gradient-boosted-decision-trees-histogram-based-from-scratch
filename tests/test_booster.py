@@ -24,3 +24,26 @@ def test_gradients_and_hessians_match_finite_differences(loss, y, shape):
             up, mid, down = loss.loss(y, raw + step), loss.loss(y, raw), loss.loss(y, raw - step)
             assert grad[i, c] == pytest.approx(n * (up - down) / 2e-4, abs=1e-5)
             assert hess[i, c] == pytest.approx(n * (up - 2 * mid + down) / 1e-8, abs=2e-3)
+
+
+def test_initial_score_minimises_the_loss_among_constants():
+    y = np.array([0, 0, 0, 1.0])
+    for loss in (losses.SquaredError(), losses.Logistic()):
+        best = loss.init(y)[0]
+        base = loss.loss(y, np.full((4, 1), best))
+        assert base <= loss.loss(y, np.full((4, 1), best + 0.05)) and base <= loss.loss(y, np.full((4, 1), best - 0.05))
+    cls = np.array([0, 1, 1, 2, 2, 2])
+    np.testing.assert_allclose(losses.softmax(losses.Softmax(3).init(cls)[None])[0], [1 / 6, 2 / 6, 3 / 6])
+
+
+def test_training_loss_never_goes_up():
+    m = GBDTRegressor(n_estimators=40).fit(XA, YA)
+    assert (np.diff(m.train_loss_) < 0).all() and len(m.trees_) == 40
+
+
+def test_regression_is_close_to_scikit_learn():
+    ours = GBDTRegressor(n_estimators=100, min_samples_leaf=20).fit(XA, YA)
+    ref = HistGradientBoostingRegressor(max_iter=100, early_stopping=False).fit(XA, YA)
+    rmse = lambda p: np.sqrt(np.mean((p - YB) ** 2))
+    assert rmse(ours.predict(XB)) < 1.05 * rmse(ref.predict(XB))
+    assert rmse(ours.predict(XB)) < 0.35 * YB.std()

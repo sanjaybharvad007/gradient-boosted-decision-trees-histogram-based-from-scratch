@@ -56,3 +56,35 @@ def brute_force(b, g, h, params):
                 if gain > best[0] + 1e-12:
                     best = (gain, (f, t, missing_left))
     return best
+
+
+@pytest.mark.parametrize("missing", [0.0, 0.15])
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_split_search_equals_brute_force(missing, seed):
+    global RNG
+    RNG = np.random.default_rng(seed)
+    b, g, h = data(n=200, f=3, bins=12, missing=missing)
+    params = TreeParams(min_samples_leaf=5, reg_lambda=0.7)
+    split = find_split(histogram.build(b, None, g, h), params)
+    gain, _ = brute_force(b, g, h, params)
+    assert split.gain == pytest.approx(gain, rel=1e-9)
+
+
+def test_no_split_when_nothing_is_allowed():
+    b, g, h = data(n=30)
+    assert find_split(histogram.build(b, None, g, h), TreeParams(min_samples_leaf=20)) is None
+    assert find_split(histogram.build(b, None, g * 0, h), TreeParams(min_samples_leaf=1)) is None
+    allowed = np.array([False, True, False, False])
+    assert find_split(histogram.build(b, None, g, h), TreeParams(min_samples_leaf=1), allowed).feature == 1
+
+
+def test_leaf_values_are_the_newton_step():
+    b, g, h = data()
+    params = TreeParams(max_leaves=6, min_samples_leaf=10, reg_lambda=2.0)
+    tree = grow(b, g, h, params)
+    leaf = tree.apply(b)
+    for node in np.unique(leaf):
+        rows = leaf == node
+        assert tree.value[node] == pytest.approx(-g[rows].sum() / (h[rows].sum() + 2.0))
+        assert tree.count[node] == rows.sum() >= 10
+    assert tree.n_leaves == 6

@@ -24,3 +24,13 @@ class BinMapper:
         self.edges = [self._edges(col[~np.isnan(col)]) for col in X.T]
         self.n_bins = np.array([len(e) + 1 for e in self.edges])
         return self
+
+    def _edges(self, values):
+        """Upper boundaries of all bins but the last: bin b holds edges[b-1] < x <= edges[b]."""
+        distinct = np.unique(values)
+        if len(distinct) <= 1:
+            return np.empty(0)
+        if len(distinct) <= self.max_bins:
+            return (distinct[:-1] + distinct[1:]) / 2.0            # one bin per value, cut halfway between
+        cuts = np.quantile(values, np.linspace(0, 1, self.max_bins + 1)[1:-1], method="midpoint")
+        return np.unique(cuts)

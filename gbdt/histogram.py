@@ -32,3 +32,16 @@ def build(binned, rows, grad, hess, constant_hessian: bool = False) -> Histogram
         h = hess if rows is None else hess[rows]
         hess_hist = np.bincount(slots, weights=np.repeat(h, n_features), minlength=size).reshape(n_features, N_SLOTS)
     return Histogram(grad_hist, hess_hist, count)
+
+
+def build_slow(binned, rows, grad, hess) -> Histogram:
+    """The same thing with plain loops, for tests."""
+    n_features = binned.shape[1]
+    out = Histogram(*(np.zeros((n_features, N_SLOTS)) for _ in range(3)))
+    for i in (range(len(binned)) if rows is None else rows):
+        for j in range(n_features):
+            b = binned[i, j]
+            out.grad[j, b] += grad[i]
+            out.hess[j, b] += hess[i]
+            out.count[j, b] += 1
+    return out

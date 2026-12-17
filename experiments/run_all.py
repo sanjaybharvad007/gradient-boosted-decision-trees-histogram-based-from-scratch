@@ -42,3 +42,38 @@ DATASETS = {
     "digits, 10 classes (1,797 rows)": ("classification", lambda: load_digits(return_X_y=True)),
     "synthetic classes (20,000 rows)": ("classification", lambda: synthetic_classes(20000)),
 }
+
+
+def score(kind, model, X, y):
+    if kind == "regression":
+        return float(np.sqrt(np.mean((model.predict(X) - y) ** 2)))
+    return float(np.mean(model.predict(X) != y))
+
+
+def models(kind, seed):
+    reg = kind == "regression"
+    return {
+        "this project": (GBDTRegressor if reg else GBDTClassifier)(n_estimators=ROUNDS, seed=seed),
+        "scikit-learn histogram boosting": (HistGradientBoostingRegressor if reg else HistGradientBoostingClassifier)(max_iter=ROUNDS, early_stopping=False, random_state=seed),
+        "scikit-learn exact boosting": (GradientBoostingRegressor if reg else GradientBoostingClassifier)(n_estimators=ROUNDS, random_state=seed),
+        "random forest": (RandomForestRegressor if reg else RandomForestClassifier)(n_estimators=ROUNDS, random_state=seed, n_jobs=1),
+        "single tree": (DecisionTreeRegressor if reg else DecisionTreeClassifier)(min_samples_leaf=5, random_state=seed),
+    }
+
+
+def accuracy(seeds):
+    out = []
+    for name, (kind, load) in DATASETS.items():
+        X, y = load()
+        acc = {}
+        for seed in range(seeds):
+            xa, xb, ya, yb = train_test_split(X, y, test_size=0.25, random_state=seed)
+            for m, model in models(kind, seed).items():
+                if m == "scikit-learn exact boosting" and len(xa) > 5000 and kind == "classification" and len(np.unique(y)) > 2:
+                    continue
+                t0 = time.perf_counter()
+                model.fit(xa, ya)
+                acc.setdefault(m, []).append((score(kind, model, xb, yb), time.perf_counter() - t0))
+        out.append({"dataset": name, "kind": kind, "metric": "RMSE" if kind == "regression" else "error rate",
+                    "models": {m: {"score": float(np.mean([v[0] for v in vals])), "sd": float(np.std([v[0] for v in vals])), "seconds": float(np.mean([v[1] for v in vals]))} for m, vals in acc.items()}})
+    return out

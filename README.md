@@ -215,3 +215,35 @@ Leaf-wise growth spends a small leaf budget where it lowers the loss most. With 
 | The largest in each column | 50% | 2.231 | 2.240 |
 
 When values vanish at random there is nothing to learn from the fact, and both approaches lose the same information. When the largest values vanish, "missing" means "large", and the tree can send those samples the right way; filling in the mean tells the model they are average.
+
+### 4.6 Feature importance
+
+![Importance](results/figures/fig6_importance.png)
+
+The target depends on `x0` to `x4`; `x5` to `x9` are noise. Gain gives the noise features 0.1% each. Split counts give them 3% to 4% each: late in training the trees split on noise for tiny gains, and a count treats every split alike.
+
+---
+
+## 5. What did not work
+
+- **I expected the tree's own handling of missing values to beat mean imputation in general.** For values missing at random it does not, at any rate tried (§4.5).
+- **I expected leaf-wise growth to be better across the board.** It is only better for small trees.
+- **A test for "a tree fits a step function exactly" failed**: with continuous inputs the step at 0.5 falls inside a bin, not on an edge, and the tree needed extra leaves to approximate it. The test now uses inputs with 50 distinct values, each of which gets its own bin.
+- **A test that histogram subtraction gives the identical tree failed.** Two thresholds separated only by empty bins produce the same partition and the same gain; rounding in the subtraction decides which is reported. The test now compares predictions.
+- **Dividing by zero in the gain** when `λ = 0` and one side is empty produced warnings. Those candidates were already rejected by the minimum-leaf rule; the warning is now suppressed at that line.
+- **It is not faster than scikit-learn anywhere**, and with ten classes it is five times slower.
+
+---
+
+## 6. Limitations
+
+- **Single-threaded, and Python per node.** Fine for tens of thousands of rows; not competitive beyond that.
+- **Numerical features only.** No native categorical splits; categories must be encoded first.
+- **No sample weights, no monotonic or interaction constraints, no custom losses** beyond the three provided.
+- **No gradient-based sampling (GOSS) or feature bundling**, LightGBM's two other speed-ups.
+- **Small benchmarks.** The real datasets have 442 to 1,797 rows; the larger ones are synthetic. Nothing here establishes behaviour on wide, sparse or very large data.
+- **Defaults, not tuned models.** The comparison in §4.1 uses each library's defaults at 100 rounds.
+- **The settings study is on one synthetic problem**, so the particular best values (16 leaves, 80% of features) are specific to it.
+- **Timings are from two shared CPU cores** and vary by about 10% between runs.
+
+---

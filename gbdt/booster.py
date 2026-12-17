@@ -83,3 +83,27 @@ class _Booster:
             for c, t in enumerate(round_trees):
                 raw[:, c] += t.predict(binned)
             yield raw.copy()
+
+    def feature_importances(self, kind: str = "gain") -> np.ndarray:
+        """Share of the total split gain (or of the number of splits) due to each feature."""
+        out = np.zeros(self.n_features_)
+        for round_trees in self.trees_[: self.best_iteration_]:
+            for t in round_trees:
+                internal = t.feature >= 0
+                np.add.at(out, t.feature[internal], t.gain[internal] if kind == "gain" else 1.0)
+        return out / out.sum() if out.sum() > 0 else out
+
+    @property
+    def n_trees(self):
+        return self.best_iteration_ * self.loss_.n_outputs
+
+
+class GBDTRegressor(_Booster):
+    def _make_loss(self, y):
+        return losses.SquaredError()
+
+    def _encode(self, y, fit=False):
+        return y.astype(np.float64)
+
+    def predict(self, X, n_rounds=None):
+        return self._raw(X, n_rounds)[:, 0]

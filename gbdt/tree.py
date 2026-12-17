@@ -123,3 +123,42 @@ def grow(binned, grad, hess, params: TreeParams, rows=None, allowed=None, consta
 
     root = tree._add(leaf_value(hist), len(rows), 0)
     queue, order = [], 0            # entries: (priority, tie-break, node, rows, histogram, split)
+
+    def consider(node, node_rows, node_hist):
+        nonlocal order
+        if params.max_depth and tree.depth[node] >= params.max_depth:
+            return
+        if len(node_rows) < 2 * params.min_samples_leaf:
+            return
+        split = find_split(node_hist, params, allowed)
+        if split is not None:
+            priority = -split.gain if params.growth == "leaf" else float(tree.depth[node])
+            heapq.heappush(queue, (priority, order, node, node_rows, node_hist, split))
+            order += 1
+
+    consider(root, rows, hist)
+    leaves = 1
+    while queue and leaves < params.max_leaves:
+        _, _, node, node_rows, node_hist, split = heapq.heappop(queue)
+        b = binned[node_rows, split.feature]
+        go_left = (b <= split.bin) if not split.missing_left else ((b <= split.bin) | (b == MISSING))
+        if not split.missing_left:
+            go_left &= b != MISSING
+        left_rows, right_rows = node_rows[go_left], node_rows[~go_left]
+        if params.subtract:
+            small, large = (left_rows, right_rows) if len(left_rows) <= len(right_rows) else (right_rows, left_rows)
+            small_hist = histogram.build(binned, small, grad, hess, constant_hessian)
+            large_hist = node_hist - small_hist
+            left_hist, right_hist = (small_hist, large_hist) if small is left_rows else (large_hist, small_hist)
+        else:
+            left_hist = histogram.build(binned, left_rows, grad, hess, constant_hessian)
+            right_hist = histogram.build(binned, right_rows, grad, hess, constant_hessian)
+        depth = tree.depth[node] + 1
+        left = tree._add(leaf_value(left_hist), len(left_rows), depth)
+        right = tree._add(leaf_value(right_hist), len(right_rows), depth)
+        tree.feature[node], tree.bin[node], tree.missing_left[node] = split.feature, split.bin, split.missing_left
+        tree.left[node], tree.right[node], tree.gain[node] = left, right, split.gain
+        leaves += 1
+        consider(left, left_rows, left_hist)
+        consider(right, right_rows, right_hist)
+    return tree.freeze()

@@ -66,3 +66,20 @@ class _Booster:
         self.best_iteration_ = best_round if (eval_set is not None and self.early_stopping_rounds) else len(self.trees_)
         self.n_features_ = n_features
         return self
+
+    def _raw(self, X, n_rounds=None):
+        binned = self.mapper_.transform(X)
+        raw = np.tile(self.init_, (len(binned), 1))
+        for round_trees in self.trees_[: n_rounds if n_rounds is not None else self.best_iteration_]:
+            for c, t in enumerate(round_trees):
+                raw[:, c] += t.predict(binned)
+        return raw
+
+    def staged_raw(self, X):
+        """Raw scores after 1, 2, ... rounds (a generator)."""
+        binned = self.mapper_.transform(X)
+        raw = np.tile(self.init_, (len(binned), 1))
+        for round_trees in self.trees_:
+            for c, t in enumerate(round_trees):
+                raw[:, c] += t.predict(binned)
+            yield raw.copy()

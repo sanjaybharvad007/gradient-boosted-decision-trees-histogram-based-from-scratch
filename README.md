@@ -36,3 +36,31 @@ Datasets are scikit-learn's built-in ones and two synthetic problems. There is n
 10. [References](#10-references)
 
 ---
+
+## 1. Summary of findings
+
+| # | Finding | Section |
+|---|---|---|
+| 1 | **Same accuracy as the reference implementation.** On two regression and three classification problems the difference from scikit-learn's histogram boosting is smaller than the variation between train/test splits. | §4.1 |
+| 2 | **Histogram boosting beats exact boosting on accuracy too**, not just speed, at 20,000 rows: 1.12 against 1.27 RMSE, and 7.5% against 10.2% error. The exact version uses depth-3 trees by default; the histogram versions use 31 leaves. | §4.1 |
+| 3 | **Boosting is not always the best tree method.** A random forest wins on digits (2.8% against 3.7%) and on the 442-row diabetes data. | §4.1 |
+| 4 | **NumPy gets within 2.4 to 7 times of compiled code.** The gap widens with data size, as scikit-learn uses both cores and this does not. | §4.2 |
+| 5 | **Coarse bins lose little.** From 255 bins down to 32 costs 1% in RMSE; 16 bins cost 6%; 4 bins cost 77%. | §4.3 |
+| 6 | **Tree size is the overfitting knob.** With 127 leaves the training error falls to 0.40 (the noise level is 1.0) and the test error rises to 1.22. Sixteen leaves is best. | §4.3 |
+| 7 | **Small learning rates win if given the rounds.** Rate 0.02 ends at 1.146 after 598 rounds; rate 0.1 at 1.159 after 142; rate 1.0 peaks at round 10 with 1.674. | §4.4 |
+| 8 | **Leaf-wise growth helps small trees and not large ones.** With 8 leaves it is 9% better than level-wise growth; with 32 they are equal; with 64 it is slightly worse. | §4.5 |
+| 9 | **Gain-based importance is clean, split-count importance is not.** Gain assigns 99.6% to the five real features; split counts give 18% to five features of pure noise. | §4.6 |
+
+---
+
+## 2. How it works
+
+### 2.1 Boosting
+
+The model is a sum of trees. Each new tree is fitted to make the current predictions better. "Better" is defined by a loss function, and all the tree learner needs from the loss is two numbers per sample: the gradient `g` (which way the prediction should move) and the hessian `h` (how confident that direction is).
+
+| Task | Loss | `g` | `h` |
+|---|---|---|---|
+| Regression | squared error | `prediction − y` | 1 |
+| Two classes | log loss on a log-odds score | `p − y` | `p (1 − p)` |
+| `K` classes | cross-entropy, one score per class | `p_k − [y = k]` | `p_k (1 − p_k)` |

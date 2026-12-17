@@ -107,3 +107,26 @@ class GBDTRegressor(_Booster):
 
     def predict(self, X, n_rounds=None):
         return self._raw(X, n_rounds)[:, 0]
+
+
+class GBDTClassifier(_Booster):
+    def _make_loss(self, y):
+        return losses.Logistic() if len(self.classes_) == 2 else losses.Softmax(len(self.classes_))
+
+    def _encode(self, y, fit=False):
+        if fit:
+            self.classes_ = np.unique(y)
+            if len(self.classes_) < 2:
+                raise ValueError("need at least two classes")
+        codes = np.searchsorted(self.classes_, y)
+        return codes.astype(np.float64) if len(self.classes_) == 2 else codes
+
+    def predict_proba(self, X, n_rounds=None):
+        raw = self._raw(X, n_rounds)
+        if len(self.classes_) == 2:
+            p = losses.sigmoid(raw[:, 0])
+            return np.column_stack([1 - p, p])
+        return losses.softmax(raw)
+
+    def predict(self, X, n_rounds=None):
+        return self.classes_[np.argmax(self.predict_proba(X, n_rounds), axis=1)]

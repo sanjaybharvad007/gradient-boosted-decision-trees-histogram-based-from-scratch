@@ -88,3 +88,33 @@ def test_leaf_values_are_the_newton_step():
         assert tree.value[node] == pytest.approx(-g[rows].sum() / (h[rows].sum() + 2.0))
         assert tree.count[node] == rows.sum() >= 10
     assert tree.n_leaves == 6
+
+
+def test_a_deep_tree_fits_a_step_function_exactly():
+    X = RNG.integers(0, 50, size=(1000, 2)) / 50.0        # 50 distinct values: every one gets its own bin
+    y = np.where(X[:, 0] > 0.5, 3.0, -1.0) + np.where(X[:, 1] > 0.3, 0.5, 0.0)
+    b = BinMapper().fit_transform(X)
+    tree = grow(b, -y, np.ones(1000), TreeParams(max_leaves=8, min_samples_leaf=1, reg_lambda=0.0, min_gain=1e-9))      # gradient of squared error at 0
+    np.testing.assert_allclose(tree.predict(b), y, atol=1e-9)
+    assert tree.n_leaves == 4
+
+
+def test_missing_values_are_sent_to_the_side_that_helps():
+    x = RNG.uniform(size=2000)
+    y = (x > 0.5).astype(float)
+    gone = RNG.random(2000) < 0.3
+    y[gone] = 1.0                       # missing rows behave like large x
+    X = np.where(gone, np.nan, x)[:, None]
+    b = BinMapper().fit_transform(X)
+    tree = grow(b, -(y - y.mean()), np.ones(2000), TreeParams(max_leaves=2, min_samples_leaf=1, reg_lambda=0.0))
+    assert not tree.missing_left[0]
+    assert np.abs(tree.predict(b) + y.mean() - y).mean() < 0.02          # the threshold is a bin edge near 0.5, not 0.5 itself
+
+
+def test_growth_limits_are_respected():
+    b, g, h = data(n=2000)
+    assert grow(b, g, h, TreeParams(max_leaves=64, max_depth=3, min_samples_leaf=1)).max_depth == 3
+    assert grow(b, g, h, TreeParams(max_leaves=5, min_samples_leaf=1)).n_leaves == 5
+    assert grow(b, g, h, TreeParams(min_gain=1e9)).n_leaves == 1
+    t = grow(b, g, h, TreeParams(max_leaves=200, min_samples_leaf=100))
+    assert t.count[t.feature < 0].min() >= 100

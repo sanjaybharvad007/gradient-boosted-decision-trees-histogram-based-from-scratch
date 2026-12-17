@@ -23,3 +23,11 @@ class TreeParams:
     min_gain: float = 0.0
     growth: str = "leaf"            # "leaf": always split the leaf with the largest gain; "depth": level by level
     subtract: bool = True           # get the larger child's histogram by subtraction
+
+
+@dataclass
+class Split:
+    gain: float
+    feature: int
+    bin: int
+    missing_left: bool

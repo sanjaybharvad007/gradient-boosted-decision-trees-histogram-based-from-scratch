@@ -31,3 +31,40 @@ class Split:
     feature: int
     bin: int
     missing_left: bool
+
+
+def find_split(hist, params: TreeParams, allowed=None):
+    """Best split of a node from its histogram, or None. Tries every feature,
+    every threshold, and both sides for the missing values."""
+    lam = params.reg_lambda
+    g_missing, h_missing, c_missing = hist.grad[:, MISSING], hist.hess[:, MISSING], hist.count[:, MISSING]
+    gl = np.cumsum(hist.grad[:, :MISSING], axis=1)
+    hl = np.cumsum(hist.hess[:, :MISSING], axis=1)
+    cl = np.cumsum(hist.count[:, :MISSING], axis=1)
+    g_total, h_total, c_total = gl[0, -1] + g_missing[0], hl[0, -1] + h_missing[0], cl[0, -1] + c_missing[0]
+    parent = g_total ** 2 / (h_total + lam)
+    best = None
+    for missing_left in (False, True):
+        if missing_left:
+            if not c_missing.any():
+                continue
+            g_left, h_left, c_left = gl + g_missing[:, None], hl + h_missing[:, None], cl + c_missing[:, None]
+        else:
+            g_left, h_left, c_left = gl, hl, cl
+        g_right, h_right, c_right = g_total - g_left, h_total - h_left, c_total - c_left
+        with np.errstate(divide="ignore", invalid="ignore"):        # empty sides with lambda = 0; masked out just below
+            gain = 0.5 * (g_left ** 2 / (h_left + lam) + g_right ** 2 / (h_right + lam) - parent)
+        ok = ((c_left >= params.min_samples_leaf) & (c_right >= params.min_samples_leaf)
+              & (h_left >= params.min_child_weight) & (h_right >= params.min_child_weight))
+        if allowed is not None:
+            ok &= allowed[:, None]
+        gain = np.where(ok, gain, -np.inf)
+        flat = int(np.argmax(gain))
+        f, b = divmod(flat, gain.shape[1])
+        if gain[f, b] > params.min_gain and (best is None or gain[f, b] > best.gain):
+            best = Split(float(gain[f, b]), f, b, missing_left)
+    return best
+
+
+class Tree:
+    """Stored as parallel arrays; node 0 is the root."""

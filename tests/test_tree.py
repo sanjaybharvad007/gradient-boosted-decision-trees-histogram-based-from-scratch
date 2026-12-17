@@ -29,3 +29,30 @@ def test_every_feature_histogram_sums_to_the_node_totals():
     hist = histogram.build(b, None, g, h)
     np.testing.assert_allclose(hist.grad.sum(axis=1), g.sum())
     np.testing.assert_allclose(hist.count.sum(axis=1), 400)
+
+
+def test_constant_hessian_shortcut_and_subtraction():
+    b, g, _ = data()
+    ones = np.ones(400)
+    np.testing.assert_allclose(histogram.build(b, None, g, ones, constant_hessian=True).hess, histogram.build(b, None, g, ones).hess)
+    left = np.arange(150)
+    diff = histogram.build(b, None, g, ones) - histogram.build(b, left, g, ones)
+    np.testing.assert_allclose(diff.grad, histogram.build(b, np.arange(150, 400), g, ones).grad, atol=1e-10)
+
+
+def brute_force(b, g, h, params):
+    """Try every feature, threshold and missing direction by direct summation."""
+    best, lam = (-np.inf, None), params.reg_lambda
+    parent = g.sum() ** 2 / (h.sum() + lam)
+    for f in range(b.shape[1]):
+        for t in range(MISSING):
+            for missing_left in (False, True):
+                left = (b[:, f] <= t) | ((b[:, f] == MISSING) & missing_left)
+                left &= ~((b[:, f] == MISSING) & (not missing_left))
+                right = ~left
+                if left.sum() < params.min_samples_leaf or right.sum() < params.min_samples_leaf:
+                    continue
+                gain = 0.5 * (g[left].sum() ** 2 / (h[left].sum() + lam) + g[right].sum() ** 2 / (h[right].sum() + lam) - parent)
+                if gain > best[0] + 1e-12:
+                    best = (gain, (f, t, missing_left))
+    return best

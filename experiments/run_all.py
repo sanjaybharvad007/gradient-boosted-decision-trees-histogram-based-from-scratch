@@ -172,3 +172,36 @@ def missing(n, seeds):
                 imputed.append(score("regression", GBDTRegressor(n_estimators=ROUNDS, seed=seed).fit(fill(xa), ya), fill(xb), yb))
             out.append({"pattern": pattern, "share": share, "native": float(np.mean(native)), "mean_imputation": float(np.mean(imputed))})
     return out
+
+
+def importance(n):
+    X, y = friedman(n, 0)                               # y depends on features 0-4; 5-9 are noise
+    m = GBDTRegressor(n_estimators=ROUNDS).fit(X, y)
+    return {"gain": m.feature_importances("gain").tolist(), "split": m.feature_importances("split").tolist()}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--out", default=str(ROOT / "results" / "results.json"))
+    args = ap.parse_args()
+    q = args.quick
+    global ROUNDS
+    if q:
+        ROUNDS = 15
+    t0 = time.time()
+    res = {"rounds": ROUNDS}
+    steps = [("accuracy", lambda: accuracy(1 if q else 5)), ("speed", lambda: speed([1000, 4000] if q else [1000, 3000, 10_000, 30_000, 100_000, 300_000])),
+             ("sweep", lambda: sweep(1500 if q else 8000, 1 if q else 3)), ("growth", lambda: growth(1500 if q else 8000, 1 if q else 3)),
+             ("shrinkage", lambda: shrinkage(1500 if q else 8000, 30 if q else 600)), ("missing", lambda: missing(1500 if q else 8000, 1 if q else 3)),
+             ("importance", lambda: importance(1500 if q else 8000))]
+    for name, fn in steps:
+        res[name] = fn()
+        print(f"{name}: {time.time() - t0:.0f} s", flush=True)
+    res["seconds"] = time.time() - t0
+    pathlib.Path(args.out).write_text(json.dumps(res))
+    print(f"wrote {args.out}")
+
+
+if __name__ == "__main__":
+    main()

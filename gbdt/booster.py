@@ -21,3 +21,48 @@ class _Booster:
         self.params = tree_module.TreeParams(max_leaves, max_depth, min_samples_leaf, min_child_weight, reg_lambda, min_gain, growth, subtract)
 
     # subclasses provide _make_loss(y) and _encode(y)
+
+    def fit(self, X, y, eval_set=None):
+        """Fit. With eval_set=(X_val, y_val) the validation loss is recorded after
+        every round, and training stops early if early_stopping_rounds is set."""
+        rng = np.random.default_rng(self.seed)
+        y = self._encode(np.asarray(y), fit=True)
+        self.loss_ = self._make_loss(y)
+        self.mapper_ = BinMapper(self.max_bins, seed=self.seed).fit(X)
+        binned = self.mapper_.transform(X)
+        n, n_features = binned.shape
+        k = self.loss_.n_outputs
+        self.init_ = self.loss_.init(y)
+        raw = np.tile(self.init_, (n, 1))
+        if eval_set is not None:
+            val_binned, val_y = self.mapper_.transform(eval_set[0]), self._encode(np.asarray(eval_set[1]))
+            val_raw = np.tile(self.init_, (len(val_y), 1))
+        self.trees_, self.train_loss_, self.val_loss_, self.seconds_ = [], [], [], []
+        best, best_round, t0 = np.inf, 0, time.perf_counter()
+        for _ in range(self.n_estimators):
+            grad, hess = self.loss_.gradients(y, raw)
+            rows = np.sort(rng.choice(n, max(1, int(self.subsample * n)), replace=False)) if self.subsample < 1 else None
+            allowed = None
+            if self.colsample < 1:
+                allowed = np.zeros(n_features, dtype=bool)
+                allowed[rng.choice(n_features, max(1, int(round(self.colsample * n_features))), replace=False)] = True
+            round_trees = []
+            for c in range(k):
+                t = tree_module.grow(binned, grad[:, c], hess[:, c], self.params, rows, allowed, self.loss_.constant_hessian)
+                t.value = t.value * self.learning_rate
+                raw[:, c] += t.predict(binned)
+                if eval_set is not None:
+                    val_raw[:, c] += t.predict(val_binned)
+                round_trees.append(t)
+            self.trees_.append(round_trees)
+            self.train_loss_.append(self.loss_.loss(y, raw))
+            self.seconds_.append(time.perf_counter() - t0)
+            if eval_set is not None:
+                self.val_loss_.append(self.loss_.loss(val_y, val_raw))
+                if self.val_loss_[-1] < best - 1e-12:
+                    best, best_round = self.val_loss_[-1], len(self.trees_)
+                elif self.early_stopping_rounds and len(self.trees_) - best_round >= self.early_stopping_rounds:
+                    break
+        self.best_iteration_ = best_round if (eval_set is not None and self.early_stopping_rounds) else len(self.trees_)
+        self.n_features_ = n_features
+        return self

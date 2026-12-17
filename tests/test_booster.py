@@ -47,3 +47,23 @@ def test_regression_is_close_to_scikit_learn():
     rmse = lambda p: np.sqrt(np.mean((p - YB) ** 2))
     assert rmse(ours.predict(XB)) < 1.05 * rmse(ref.predict(XB))
     assert rmse(ours.predict(XB)) < 0.35 * YB.std()
+
+
+def test_binary_classification():
+    Xc, yc = load_breast_cancer(return_X_y=True)
+    xa, xb, ya, yb = train_test_split(Xc, yc, random_state=0)
+    m = GBDTClassifier(n_estimators=60).fit(xa, ya)
+    proba = m.predict_proba(xb)
+    assert (m.predict(xb) == yb).mean() > 0.94
+    np.testing.assert_allclose(proba.sum(axis=1), 1.0)
+    assert ((proba[:, 1] > 0.5) == (m.predict(xb) == 1)).all()
+
+
+def test_multiclass_classification_with_arbitrary_labels():
+    Xd, yd = load_digits(return_X_y=True)
+    labels = np.array(list("abcdefghij"))[yd]
+    xa, xb, ya, yb = train_test_split(Xd, labels, random_state=0)
+    m = GBDTClassifier(n_estimators=40, min_samples_leaf=5).fit(xa, ya)
+    assert (m.predict(xb) == yb).mean() > 0.94
+    assert m.predict_proba(xb).shape == (len(xb), 10) and m.n_trees == 400
+    assert set(m.predict(xb)) <= set("abcdefghij")

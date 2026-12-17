@@ -287,3 +287,31 @@ docs/
 ```
 
 ---
+
+## 9. Testing
+
+- **Split search equals exhaustive search**: on small random problems, with and without missing values, the gain found from histograms equals the best gain found by trying every feature, threshold and missing-value direction by direct summation.
+- **Histograms equal a plain double loop**, sum to the node totals for every feature, and subtract correctly.
+- **Gradients and hessians match finite differences** for all three losses.
+- **Leaf values are the Newton step** for the samples that reach them.
+- **Binning** preserves order, fills bins evenly, gives each distinct value its own bin when there are few, and its thresholds reproduce the split rule on raw values.
+- **Growth limits** (leaves, depth, smallest leaf, minimum gain) are respected; leaf-wise growth reaches a training loss no higher than level-wise with the same leaves.
+- **Boosting**: training loss falls every round; accuracy is within 5% of scikit-learn's on a held-out set; early stopping keeps exactly the best round; staged predictions end at the final prediction; the same seed gives the same model.
+- **Classification**: probabilities sum to one; arbitrary label types work; ten classes produce ten trees per round.
+- **Missing values** are routed to the helpful side in a constructed case and accepted at prediction time.
+
+---
+
+## 10. References
+
+- Friedman. *Greedy Function Approximation: A Gradient Boosting Machine.* Annals of Statistics, 2001.
+- Chen, Guestrin. *XGBoost: A Scalable Tree Boosting System.* KDD 2016. (Newton boosting, the gain formula, learned missing-value directions.)
+- Ke, Meng, Finley, Wang, Chen, Ma, Ye, Liu. *LightGBM: A Highly Efficient Gradient Boosting Decision Tree.* NeurIPS 2017. (Histograms, subtraction, leaf-wise growth.)
+- Prokhorenkova, Gusev, Vorobev, Dorogush, Gulin. *CatBoost: Unbiased Boosting with Categorical Features.* NeurIPS 2018.
+- Friedman. *Stochastic Gradient Boosting.* Computational Statistics & Data Analysis, 2002. (Row subsampling.)
+- Grinsztajn, Oyallon, Varoquaux. *Why Do Tree-Based Models Still Outperform Deep Learning on Typical Tabular Data?* NeurIPS 2022.
+- scikit-learn documentation, *Histogram-Based Gradient Boosting*.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

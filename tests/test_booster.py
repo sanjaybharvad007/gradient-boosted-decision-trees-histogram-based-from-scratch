@@ -97,3 +97,27 @@ def test_feature_importance_finds_the_informative_features():
     imp = m.feature_importances()
     assert imp.sum() == pytest.approx(1.0) and imp[:5].sum() > 0.97
     assert m.feature_importances("split").sum() == pytest.approx(1.0)
+
+
+def test_missing_values_at_prediction_time_and_in_training():
+    Xm = XA.copy()
+    Xm[np.random.default_rng(0).random(Xm.shape) < 0.2] = np.nan
+    m = GBDTRegressor(n_estimators=50).fit(Xm, YA)
+    Xt = XB.copy()
+    Xt[::3, 0] = np.nan
+    pred = m.predict(Xt)
+    assert np.isfinite(pred).all() and np.sqrt(np.mean((pred - YB) ** 2)) < 0.8 * YB.std()
+
+
+def test_stronger_regularisation_gives_smaller_leaf_values():
+    small = GBDTRegressor(n_estimators=1, reg_lambda=0.0).fit(XA, YA).trees_[0][0]
+    big = GBDTRegressor(n_estimators=1, reg_lambda=1000.0).fit(XA, YA).trees_[0][0]
+    assert np.abs(big.value).max() < np.abs(small.value).max()
+
+
+def test_bad_arguments():
+    for kw in ({"growth": "sideways"}, {"subsample": 0.0}, {"colsample": 1.5}):
+        with pytest.raises(ValueError):
+            GBDTRegressor(**kw)
+    with pytest.raises(ValueError):
+        GBDTClassifier().fit(XA, np.zeros(len(XA)))

@@ -46,3 +46,21 @@ class Logistic:
 class Softmax:
     """Multiclass cross-entropy; one score, and one tree per round, for each class."""
     constant_hessian = False
+
+    def __init__(self, n_classes: int):
+        self.n_outputs = n_classes
+
+    def init(self, y):
+        prior = np.clip(np.bincount(y.astype(int), minlength=self.n_outputs) / len(y), 1e-6, None)
+        return np.log(prior)
+
+    def loss(self, y, raw):
+        z = raw - raw.max(axis=1, keepdims=True)
+        log_p = z - np.log(np.exp(z).sum(axis=1, keepdims=True))
+        return float(-np.mean(log_p[np.arange(len(y)), y.astype(int)]))
+
+    def gradients(self, y, raw):
+        p = softmax(raw)
+        grad = p.copy()
+        grad[np.arange(len(y)), y.astype(int)] -= 1.0
+        return grad, p * (1 - p)

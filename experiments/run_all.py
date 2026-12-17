@@ -122,3 +122,53 @@ def sweep(n, seeds):
                 train.append(score("regression", m, xa, ya))
             out.append({"setting": name, "value": v, "test": float(np.mean(test)), "train": float(np.mean(train)), "seconds": float(np.mean(secs))})
     return out
+
+
+def growth(n, seeds):
+    out = []
+    for leaves in (4, 8, 16, 32, 64):
+        row = {"leaves": leaves}
+        for policy in ("leaf", "depth"):
+            vals = []
+            for seed in range(seeds):
+                X, y = friedman(n, seed)
+                xa, xb, ya, yb = train_test_split(X, y, test_size=0.25, random_state=seed)
+                m = GBDTRegressor(n_estimators=ROUNDS, max_leaves=leaves, growth=policy, seed=seed).fit(xa, ya)
+                vals.append((score("regression", m, xb, yb), score("regression", m, xa, ya), np.mean([t[0].max_depth for t in m.trees_])))
+            row[policy] = {"test": float(np.mean([v[0] for v in vals])), "train": float(np.mean([v[1] for v in vals])), "depth": float(np.mean([v[2] for v in vals]))}
+        out.append(row)
+    return out
+
+
+def shrinkage(n, rounds):
+    X, y = friedman(n, 0)
+    xa, xb, ya, yb = train_test_split(X, y, test_size=0.25, random_state=0)
+    out = {}
+    for lr in (0.02, 0.1, 0.5, 1.0):
+        m = GBDTRegressor(n_estimators=rounds, learning_rate=lr).fit(xa, ya, eval_set=(xb, yb))
+        out[str(lr)] = {"val_rmse": np.sqrt(2 * np.array(m.val_loss_)).tolist(), "train_rmse": np.sqrt(2 * np.array(m.train_loss_)).tolist(),
+                        "best_round": int(np.argmin(m.val_loss_)) + 1}
+    return out
+
+
+def missing(n, seeds):
+    """Remove values and compare the tree's own handling with filling in the column mean."""
+    out = []
+    for pattern in ("at random", "large values only"):
+        for share in (0.0, 0.1, 0.3, 0.5):
+            native, imputed = [], []
+            for seed in range(seeds):
+                rng = np.random.default_rng(seed)
+                X, y = friedman(n, seed)
+                if pattern == "at random":
+                    gone = rng.random(X.shape) < share
+                else:                                   # the largest values of each column disappear: missingness carries information
+                    gone = X > np.quantile(X, 1 - share, axis=0) if share else np.zeros_like(X, dtype=bool)
+                Xm = np.where(gone, np.nan, X)
+                xa, xb, ya, yb = train_test_split(Xm, y, test_size=0.25, random_state=seed)
+                native.append(score("regression", GBDTRegressor(n_estimators=ROUNDS, seed=seed).fit(xa, ya), xb, yb))
+                means = np.nanmean(xa, axis=0)
+                fill = lambda A: np.where(np.isnan(A), means, A)
+                imputed.append(score("regression", GBDTRegressor(n_estimators=ROUNDS, seed=seed).fit(fill(xa), ya), fill(xb), yb))
+            out.append({"pattern": pattern, "share": share, "native": float(np.mean(native)), "mean_imputation": float(np.mean(imputed))})
+    return out
